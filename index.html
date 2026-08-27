@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PAPETS v9.2 - Multi-Calc & Live Sync</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#d32f2f">
+<link rel="icon" type="image/jpeg" href="images.jpeg">
+<link rel="apple-touch-icon" href="images.jpeg">
+
+<!-- External Libraries -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#f0f2f5;margin:0;padding:10px}
+.box{background:#fff;padding:20px;border-radius:10px;max-width:950px;margin:20px auto;box-shadow:0 2px 8px rgba(0,0,0,0.1)}
+input,button,select{width:100%;padding:12px;margin:8px 0;border:1px solid #ccc;border-radius:5px;font-size:16px}
+button{background:#d32f2f;color:#fff;border:0;font-weight:bold;cursor:pointer;border-radius:5px}
+button:hover{opacity:0.9}
+.btn-green{background:#388e3c}.btn-blue{background:#1976d2}.btn-orange{background:#ff9800}.btn-purple{background:#9c27b0}.btn-dark{background:#424242}
+#app{display:none}
+.tab{display:none}.tab.active{display:block}
+.tabs{display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap}
+.tabs button{flex:1;min-width:110px;font-size:14px;padding:10px}
+.result{background:#e8f5e9;padding:15px;border-radius:8px;margin-top:10px;text-align:center}
+.qr-card{border:2px solid #1976d2;padding:10px;margin:5px;display:inline-block;width:220px;text-align:center;vertical-align:top;background:#fff;border-radius:8px;position:relative}
+.qr-card img, .qr-card canvas { width: 140px; height: 140px; margin: 0 auto; display: block; }
+.profile{background:#fff3cd;padding:12px 15px;border-radius:8px;margin-bottom:15px;border:2px solid #ff9800}
+
+.badge-sales{background:#9c27b0;color:white;padding:3px 8px;border-radius:15px;font-size:12px}
+.badge-agent{background:#388e3c;color:white;padding:3px 8px;border-radius:15px;font-size:12px}
+.badge-admin{background:#d32f2f;color:white;padding:3px 8px;border-radius:15px;font-size:12px}
+.badge-free-reg{background:#2e7d32;color:white;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:bold;display:inline-block;margin:4px 0}
+.sold{opacity:0.6;background:#ffebee;border-color:#d32f2f}
+.status-booked{background:#ff9800;color:white;padding:3px 8px;border-radius:10px;font-size:12px;display:inline-block;margin-top:4px}
+.admin-card{background:#f8f9fa;padding:15px;border-radius:8px;margin-bottom:15px;border:1px solid #e0e0e0}
+
+.inv-summary{background:#e3f2fd;padding:15px;border-radius:8px;border:1px solid #90caf9;margin-bottom:15px}
+.item-scanned{background:#e8f5e9;border-left:5px solid #2e7d32;padding:10px;margin:5px 0;border-radius:4px}
+.item-missing{background:#ffebee;border-left:5px solid #c62828;padding:10px;margin:5px 0;border-radius:4px}
+
+table.user-table{width:100%;border-collapse:collapse;margin-top:10px}
+table.user-table th, table.user-table td{border:1px solid #ddd;padding:10px;text-align:left}
+table.user-table th{background:#e0e0e0}
+
+.bn-card{border:2px solid #388e3c;background:#f1f8e9;padding:15px;border-radius:8px;margin-bottom:10px;cursor:pointer;transition:0.2s}
+.bn-card:hover{background:#e8f5e9;border-color:#1b5e20}
+</style>
+</head>
+<body>
+
+<div id="login" class="box" style="max-width:400px">
+<h2 style="text-align:center">🔐 ROYCE LOGIN</h2>
+<input id="u" placeholder="Username">
+<input id="p" type="password" placeholder="Password">
+<button onclick="login()">LOGIN</button>
+<div id="lmsg" style="text-align:center;font-size:12px;color:red;margin-top:5px"></div>
+</div>
+
+<div id="app" class="box">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap">
+<h3>ROYCE <span id="role"></span></h3>
+<button style="width:100px" onclick="logout()">Logout</button>
+</div>
+
+<div class="profile">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+  <span><b>👤 User:</b> <span id="myUser"></span></span>
+  <span id="syncStatus" style="font-size:12px;font-weight:bold;color:green">🟢 Firebase Connected</span>
+</div>
+</div>
+
+<div class="tabs" id="tabs">
+<button id="tMotors" onclick="show('motors')">Motors List</button>
+<button id="tBNCalc" onclick="show('bnCalc')">✨ Brand-New Calc</button>
+<button id="tAdmin" onclick="show('adminTab')">Admin Panel</button>
+<button id="tScan" onclick="show('scan')">Scan Repo</button>
+<button id="tInv" onclick="show('inv')">Scan Inventory</button>
+</div>
+
+<!-- MOTORS TAB -->
+<div id="motors" class="tab active">
+<h3>Motorcycle Database (Repo / Used)</h3>
+<input id="search" placeholder="Search motorcycle, engine, chassis..." onkeyup="showMotors()">
+
+<div style="background:#eef2f5;padding:12px;border-radius:8px;margin-bottom:15px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <button class="btn-dark" style="width:auto;margin:0;padding:8px 12px;font-size:13px" onclick="toggleSelectAllQR()">☑️ Select / Deselect All</button>
+  <button class="btn-blue" style="width:auto;margin:0;padding:8px 12px;font-size:13px" onclick="downloadSelectedQRPDF()">🖨️ Download Selected QR (PDF)</button>
+  <button class="btn-green" style="width:auto;margin:0;padding:8px 12px;font-size:13px" onclick="downloadAllQRPDF()">📦 Download ALL QR Codes (PDF)</button>
+</div>
+
+<div id="mlist"></div>
+</div>
+
+<!-- BRAND NEW CALCULATOR TAB -->
+<div id="bnCalc" class="tab">
+<h3>✨ Brand-New Motorcycle Calculator</h3>
+<p style="font-size:13px;color:#555">Pumili ng unit mula sa listahan o mag-type ng custom computation.</p>
+
+<input id="bnSearch" placeholder="🔍 Search Brand-New Model..." onkeyup="renderBNList()">
+
+<div id="bnMotorList" style="margin-bottom:20px"></div>
+
+<div id="bnComputeResult"></div>
+</div>
+
+<!-- ADMIN TAB -->
+<div id="adminTab" class="tab">
+
+<div class="admin-card" style="border:2px solid #388e3c;background:#f1f8e9">
+<h3>✨ Add Brand-New Motorcycle Model</h3>
+<input id="bn_name" placeholder="Brand-New Model Name (e.g. Honda Click 125i)">
+<input id="bn_srp" type="number" placeholder="SRP (e.g. 81400)">
+<input id="bn_dp" type="number" placeholder="Default Downpayment (e.g. 3500)">
+
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+  <input id="bn_fr6" type="number" step="0.01" placeholder="FR 6 Months" style="flex:1">
+  <input id="bn_fr12" type="number" step="0.01" placeholder="FR 12 Months" style="flex:1">
+  <input id="bn_fr24" type="number" step="0.01" placeholder="FR 24 Months" style="flex:1">
+  <input id="bn_fr36" type="number" step="0.01" placeholder="FR 36 Months" style="flex:1">
+</div>
+
+<div style="margin:10px 0;display:flex;align-items:center;gap:10px">
+  <input type="checkbox" id="bn_free_reg" style="width:20px;height:20px;margin:0">
+  <label for="bn_free_reg" style="font-weight:bold;color:#2e7d32;cursor:pointer">🎁 Includes FREE Registration (No ₱3,000 Fee)</label>
+</div>
+
+<button class="btn-green" onclick="saveBrandNewMotorFB()">💾 Save Brand-New Unit</button>
+</div>
+
+<div class="admin-card">
+<h3>➕ Add / Update Repo Motorcycle</h3>
+<input id="m_name" placeholder="Motorcycle Name (e.g. ADV160)">
+<input id="m_eng" placeholder="Engine Number (Unique Key)">
+<input id="m_chas" placeholder="Chassis Number">
+<input id="m_srp" type="number" placeholder="SRP (e.g. 118160)">
+<input id="m_color" placeholder="Color">
+<input id="m_owner" placeholder="Previous Owner (Optional)">
+<input id="m_booked" placeholder="Booked Customer Name (Leave blank if Available)">
+<button class="btn-blue" onclick="addMotorFB()">Save Repo Motorcycle</button>
+</div>
+
+<div class="admin-card">
+<h3>📁 Saved Inventory Reports</h3>
+<div id="savedReportsList">Loading reports...</div>
+</div>
+
+<div class="admin-card">
+<h3>👤 Add New User Account</h3>
+<input id="nu_user" placeholder="New Username">
+<input id="nu_pass" type="password" placeholder="New Password">
+<select id="nu_role">
+  <option value="agent">Agent</option>
+  <option value="sales">Sales</option>
+  <option value="admin">Admin</option>
+</select>
+<button class="btn-green" onclick="addUserFB()">Create Account</button>
+
+<hr>
+<h4>📋 Managed User Accounts</h4>
+<div id="userListTable"></div>
+</div>
+
+</div>
+
+<!-- SCAN COMPUTE TAB -->
+<div id="scan" class="tab">
+<h3>Scan Repo for Computation</h3>
+<div style="display:flex;gap:10px;margin-bottom:10px;">
+  <button class="btn-green" style="margin:0" onclick="start('scan')">📷 Start Camera</button>
+  <button style="background:#666;margin:0" onclick="stop()">Stop</button>
+</div>
+
+<!-- UPLOAD QR IMAGE FEATURE -->
+<div style="background:#e3f2fd;padding:12px;border-radius:8px;border:1px solid #90caf9;margin-bottom:10px;">
+  <label style="font-weight:bold;color:#1565c0;display:block;margin-bottom:5px">🖼️ Mag-upload ng QR Code Image (Galing sa Photo/Gallery):</label>
+  <input type="file" id="qrFileInput" accept="image/*" onchange="scanUploadedQR(this)">
+</div>
+
+<div id="reader" style="width:100%"></div>
+<div id="res"></div>
+</div>
+
+<!-- SCAN INVENTORY TAB -->
+<div id="inv" class="tab">
+<h3>Bodega Inventory Audit</h3>
+<div class="inv-summary">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap">
+    <div>
+      <h4 style="margin:0">Progress Counter: <span id="invCount" style="color:#1976d2">0 / 0</span></h4>
+    </div>
+    <button class="btn-orange" style="width:auto;padding:8px 15px;margin:5px 0" onclick="exportAndFinishInventory()">✅ Save & Export Report</button>
+  </div>
+</div>
+
+<button class="btn-purple" onclick="start('inv')">📸 Start Camera Scan</button>
+<button onclick="stop()" style="background:#666">Stop Camera</button>
+<div id="reader2" style="width:100%"></div>
+<div id="res2"></div>
+
+<hr>
+<h3>Audit Reconciliation Report</h3>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+  <div style="flex:1;min-width:250px">
+    <h4 style="color:#2e7d32">✅ Scanned Motors (<span id="scannedNum">0</span>)</h4>
+    <div id="scannedList"></div>
+  </div>
+  <div style="flex:1;min-width:250px">
+    <h4 style="color:#c62828">⚠️ Missing / Unscanned (<span id="missingNum">0</span>)</h4>
+    <div id="missingList"></div>
+  </div>
+</div>
+</div>
+
+</div>
+
+<!-- Firebase Web SDK v10 -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+  import { getDatabase, ref, set, onValue, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBM2uj8bYq0U5SGix81GJaS6EOQoFk_EN8",
+    authDomain: "royce-5ed1f.firebaseapp.com",
+    databaseURL: "https://royce-5ed1f-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "royce-5ed1f",
+    storageBucket: "royce-5ed1f.firebasestorage.app",
+    messagingSenderId: "768269089685",
+    appId: "1:768269089685:web:a21860cb4b5e682345149c",
+    measurementId: "G-TQ9XTKN0DF"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  window.db = db;
+  window.dbRef = ref;
+  window.dbSet = set;
+  window.dbOnValue = onValue;
+  window.dbRemove = remove;
+
+  onValue(ref(db, 'users'), snapshot => {
+    let val = snapshot.val();
+    if(val) DB.users = val;
+    else set(ref(db, 'users/admin'), { pass: "1234", role: "admin" });
+    if(USER && document.getElementById("adminTab").classList.contains("active")) renderUserList();
+  });
+
+  onValue(ref(db, 'motors'), snapshot => {
+    DB.motors = snapshot.val() || {};
+    if(USER && document.getElementById("motors").classList.contains("active")) showMotors();
+    if(USER && document.getElementById("inv").classList.contains("active")) renderInventoryLists();
+  });
+
+  onValue(ref(db, 'brand_new_motors'), snapshot => {
+    DB.brandNew = snapshot.val() || {};
+    if(USER && document.getElementById("bnCalc").classList.contains("active")) renderBNList();
+  });
+
+  onValue(ref(db, 'reports'), snapshot => {
+    DB.reports = snapshot.val() || {};
+    if(USER && document.getElementById("adminTab").classList.contains("active")) renderSavedReports();
+  });
+
+  onValue(ref(db, 'current_inventory'), snapshot => {
+    INVENTORY_SCANNED = snapshot.val() || {};
+    if(USER && document.getElementById("inv").classList.contains("active")) renderInventoryLists();
+  });
+</script>
+
+<script>
+let DB = { users: {}, motors: {}, brandNew: {}, reports: {} };
+let USER = null;
+let QR = null;
+let MODE = "scan";
+let INVENTORY_SCANNED = {};
+let selectedMotorKeys = {};
+let activeBNData = null;
+
+window.onload = function() {
+  let u = localStorage.getItem("p83u_fb");
+  if(u){
+    try { USER = JSON.parse(u); goApp(); } catch(e){}
+  }
+};
+
+function login(){
+  let u = document.getElementById("u").value.trim().toLowerCase();
+  let p = document.getElementById("p").value.trim();
+  let lmsg = document.getElementById("lmsg");
+
+  if((u === "admin" && p === "1234") || (DB.users[u] && DB.users[u].pass === p)){
+    let role = (DB.users[u] && DB.users[u].role) ? DB.users[u].role : "admin";
+    USER = { name: u, role: role };
+    localStorage.setItem("p83u_fb", JSON.stringify(USER));
+    lmsg.innerText = "";
+    goApp();
+    return;
+  }
+  lmsg.innerText = "Mali ang Username o Password";
+}
+
+function goApp(){
+  document.getElementById("login").style.display="none";
+  document.getElementById("app").style.display="block";
+  document.getElementById("myUser").innerText = USER.name;
+
+  let badge = USER.role=="admin"?"badge-admin":USER.role=="sales"?"badge-sales":"badge-agent";
+  document.getElementById("role").innerHTML = `<span class="${badge}">${USER.role.toUpperCase()}</span>`;
+
+  document.getElementById("tBNCalc").style.display="inline-block";
+
+  if(USER.role === "sales"){
+    document.getElementById("tMotors").style.display="inline-block";
+    document.getElementById("tAdmin").style.display="none";
+    document.getElementById("tInv").style.display="inline-block";
+    show("bnCalc");
+  } else if(USER.role === "agent"){
+    document.getElementById("tMotors").style.display="none";
+    document.getElementById("tAdmin").style.display="none";
+    document.getElementById("tInv").style.display="none";
+    show("bnCalc");
+  } else {
+    document.getElementById("tMotors").style.display="inline-block";
+    document.getElementById("tAdmin").style.display="inline-block";
+    document.getElementById("tInv").style.display="inline-block";
+    show("bnCalc");
+  }
+}
+
+function logout(){ stop(); USER = null; localStorage.removeItem("p83u_fb"); location.reload(); }
+
+function show(id){
+  stop();
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  if(id=="motors") showMotors();
+  if(id=="bnCalc") renderBNList();
+  if(id=="adminTab") { renderUserList(); renderSavedReports(); }
+  if(id=="inv") renderInventoryLists();
+}
+
+// BRAND NEW MOTOR FUNCTIONS
+function saveBrandNewMotorFB(){
+  let name = document.getElementById("bn_name").value.trim();
+  let srp = Number(document.getElementById("bn_srp").value) || 0;
+  let dp = Number(document.getElementById("bn_dp").value) || 0;
+  
+  let fr6 = Number(document.getElementById("bn_fr6").value) || 0;
+  let fr12 = Number(document.getElementById("bn_fr12").value) || 0;
+  let fr24 = Number(document.getElementById("bn_fr24").value) || 0;
+  let fr36 = Number(document.getElementById("bn_fr36").value) || 0;
+  let freeReg = document.getElementById("bn_free_reg").checked;
+
+  if(!name || !srp) return alert("Required: Brand-New Model Name and SRP!");
+
+  let key = name.replace(/[^a-zA-Z0-9]/g, "_").toLowerCase();
+
+  let bnData = {
+    name: name, srp: srp, dp: dp,
+    fr6: fr6, fr12: fr12, fr24: fr24, fr36: fr36,
+    freeReg: freeReg
+  };
+
+  window.dbSet(window.dbRef(window.db, 'brand_new_motors/' + key), bnData)
+    .then(() => {
+      alert("✨ Brand-New Motorcycle Saved!");
+      document.getElementById("bn_name").value = ""; document.getElementById("bn_srp").value = "";
+      document.getElementById("bn_dp").value = ""; document.getElementById("bn_fr6").value = "";
+      document.getElementById("bn_fr12").value = ""; document.getElementById("bn_fr24").value = "";
+      document.getElementById("bn_fr36").value = ""; document.getElementById("bn_free_reg").checked = false;
+    })
+    .catch(err => alert("Error: " + err.message));
+}
+
+function deleteBrandNewMotor(key){
+  if(USER.role !== 'admin') return alert("Admin access required!");
+  if(!confirm(`Delete Brand-New model [${key}]?`)) return;
+  window.dbRemove(window.dbRef(window.db, 'brand_new_motors/' + key));
+}
+
+function renderBNList(){
+  let h = "";
+  let search = (document.getElementById("bnSearch")?.value || "").toLowerCase();
+
+  for(let key in DB.brandNew){
+    let m = DB.brandNew[key];
+    if(m.name.toLowerCase().includes(search)){
+      let freeRegBadge = m.freeReg ? `<span class="badge-free-reg">🎁 FREE REGISTRATION</span>` : '';
+      let deleteBtn = (USER && USER.role === 'admin') ? `<button class="btn-dark" style="width:auto;padding:4px 8px;font-size:11px" onclick="event.stopPropagation(); deleteBrandNewMotor('${key}')">🗑️ Delete</button>` : '';
+
+      h += `<div class="bn-card" onclick="selectBNMotor('${key}')">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3 style="margin:0;color:#2e7d32">🛵 ${m.name}</h3>
+          ${deleteBtn}
+        </div>
+        <div style="margin-top:5px">
+          <b>SRP:</b> ₱${m.srp.toLocaleString()} | <b>Default DP:</b> ₱${m.dp.toLocaleString()} ${freeRegBadge}
+        </div>
+      </div>`;
+    }
+  }
+
+  document.getElementById("bnMotorList").innerHTML = h || "<p style='color:#666'>No Brand-New models found. Add via Admin panel.</p>";
+}
+
+function selectBNMotor(key){
+  let m = DB.brandNew[key];
+  if(!m) return;
+  activeBNData = m;
+
+  let freeBadge = m.freeReg 
+    ? `<div class="badge-free-reg">🎁 INCLUDES FREE REGISTRATION (No ₱3,000 Fee)</div>` 
+    : `<div style="background:#fff3cd;color:#856404;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:bold;display:inline-block;margin:4px 0">🏷️ Regular Registration (+₱3,000 Fee)</div>`;
+
+  let h = `<div class="result" style="text-align:left;background:#fff;border:2px solid #2e7d32">
+    <h2 style="color:#2e7d32;margin-top:0">🛵 ${m.name}</h2>
+    ${freeBadge}<br>
+    <b>SRP:</b> ₱${m.srp.toLocaleString()}<br><br>
+
+    <label><b>Downpayment (DP):</b></label>
+    <input id="bn_custom_dp" type="number" value="${m.dp}" oninput="calcBNComputation()" placeholder="Enter DP">
+
+    <div id="bnCalcBreakdown"></div>
+
+    <hr>
+    <button class="btn-green" onclick="copyBNComputation()">📋 Copy Brand-New Computation</button>
+  </div>`;
+
+  document.getElementById("bnComputeResult").innerHTML = h;
+  calcBNComputation();
+}
+
+function calcBNComputation(){
+  if(!activeBNData) return;
+  let m = activeBNData;
+  let dp = Number(document.getElementById("bn_custom_dp").value) || 0;
+
+  let terms = [
+    { months: 6, fr: m.fr6 },
+    { months: 12, fr: m.fr12 },
+    { months: 24, fr: m.fr24 },
+    { months: 36, fr: m.fr36 }
+  ];
+
+  let h = `<div style="background:#f9f9f9;padding:12px;border-radius:6px;margin-top:10px">`;
+  h += `<h4>Monthly Amortization Rates:</h4>`;
+
+  activeBNData.computedTerms = [];
+
+  terms.forEach(t => {
+    if(t.fr > 0){
+      let baseAmount = m.freeReg ? (m.srp - dp) : (m.srp + 3000 - dp);
+      let rawMonthly = ((baseAmount * t.fr) / t.months) + 200;
+      
+      // ROUND UP TO THE NEAREST 5
+      let monthly = Math.ceil(rawMonthly / 5) * 5;
+
+      activeBNData.computedTerms.push({ months: t.months, fr: t.fr, monthly: monthly });
+
+      h += `<div style="margin-bottom:6px">
+        <b>${t.months} Mos (FR ${t.fr}):</b> 
+        <span style="color:#2e7d32;font-size:18px;font-weight:bold">₱${monthly.toLocaleString()}</span> / mo
+      </div>`;
+    }
+  });
+
+  h += `</div>`;
+  document.getElementById("bnCalcBreakdown").innerHTML = h;
+}
+
+function copyBNComputation(){
+  if(!activeBNData || !activeBNData.computedTerms) return;
+
+  let dp = Number(document.getElementById("bn_custom_dp").value) || 0;
+  let text = `✨ *BRAND-NEW MOTORCYCLE COMPUTATION*\n`;
+  text += `Unit: *${activeBNData.name}*\n`;
+  text += `SRP: ₱${activeBNData.srp.toLocaleString()}\n`;
+  if(activeBNData.freeReg) {
+    text += `🎁 *FREE LTO REGISTRATION INCLUDED*\n`;
+  } else {
+    text += `🏷️ *REGULAR REGISTRATION (INCLUDES ₱3,000 REGISTRATION FEE)*\n`;
+  }
+  text += `------------------------------\n`;
+  text += `Downpayment (DP): ₱${dp.toLocaleString()}\n`;
+  text += `------------------------------\n`;
+  text += `MONTHLY AMORTIZATION:\n`;
+
+  activeBNData.computedTerms.forEach(t => {
+    text += `• ${t.months} Months: ₱${t.monthly.toLocaleString()} / mo\n`;
+  });
+
+  text += `------------------------------\n`;
+  text += `Inquire now for reservation! 🛵💨`;
+
+  navigator.clipboard.writeText(text).then(() => {
+    alert("✅ Brand-New computation copied to clipboard!");
+  });
+}
+
+// REPO/USED MOTOR FUNCTIONS
+function addMotorFB(){
+  let eng = document.getElementById("m_eng").value.trim();
+  let name = document.getElementById("m_name").value.trim();
+  if(!eng || !name) return alert("Required: Engine Number and Name!");
+
+  let motorData = {
+    eng: eng, name: name, chas: document.getElementById("m_chas").value.trim(),
+    srp: Number(document.getElementById("m_srp").value) || 0,
+    color: document.getElementById("m_color").value.trim(),
+    owner: document.getElementById("m_owner").value.trim(),
+    booked: document.getElementById("m_booked").value.trim()
+  };
+
+  window.dbSet(window.dbRef(window.db, 'motors/' + eng), motorData)
+    .then(() => {
+      alert("Repo Motorcycle saved!");
+      document.getElementById("m_eng").value = ""; document.getElementById("m_name").value = "";
+      document.getElementById("m_chas").value = ""; document.getElementById("m_srp").value = "";
+      document.getElementById("m_color").value = ""; document.getElementById("m_owner").value = "";
+      document.getElementById("m_booked").value = "";
+    });
+}
+
+function showMotors(){
+  let h=""; 
+  let s=document.getElementById("search").value.toLowerCase();
+
+  for(let id in DB.motors){
+    let m=DB.motors[id];
+    let searchStr = ((m.name||"") + (m.eng||"") + (m.owner||"") + (m.chas||"")).toLowerCase();
+    if(searchStr.includes(s)){
+      let sold = m.booked?"sold":"";
+      let isChecked = selectedMotorKeys[id] ? "checked" : "";
+      let qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(JSON.stringify({id:id}))}`;
+
+      h+=`<div class="qr-card ${sold}">
+      <input type="checkbox" style="position:absolute;top:10px;left:10px;width:20px;height:20px" ${isChecked} onchange="toggleSelectMotor('${id}')">
+      <img src="${qrSrc}" alt="QR Code"><br>
+      <b>${m.name}</b><br>
+      <span style="color:#1976d2;font-weight:bold">₱${(m.srp||0).toLocaleString()}</span><br>
+      <small>Eng: ${m.eng}</small><br>
+      ${m.booked?`<span class="status-booked">BOOKED: ${m.booked}</span>`:'<span style="color:green;font-weight:bold">AVAILABLE</span>'}
+      </div>`;
+    }
+  }
+  document.getElementById("mlist").innerHTML=h||"<p>No repo motors found.</p>";
+}
+
+function toggleSelectMotor(id){
+  if(selectedMotorKeys[id]) delete selectedMotorKeys[id];
+  else selectedMotorKeys[id] = true;
+}
+
+function toggleSelectAllQR(){
+  let keys = Object.keys(DB.motors);
+  let allSelected = keys.every(k => selectedMotorKeys[k]);
+  
+  if(allSelected) selectedMotorKeys = {};
+  else keys.forEach(k => selectedMotorKeys[k] = true);
+  
+  showMotors();
+}
+
+function generatePDFForKeys(keysToPrint, filename){
+  if(keysToPrint.length === 0) return alert("No motorcycles selected!");
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  let x = 10, y = 10, col = 0;
+
+  keysToPrint.forEach((id, index) => {
+    let m = DB.motors[id];
+    if(!m) return;
+    let qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(JSON.stringify({id:id}))}`;
+
+    doc.rect(x, y, 60, 65);
+    doc.addImage(qrUrl, 'PNG', x + 10, y + 5, 40, 40);
+    doc.setFontSize(10);
+    doc.text(m.name.substring(0, 22), x + 30, y + 50, { align: 'center' });
+    doc.text(`SRP: P${(m.srp||0).toLocaleString()}`, x + 30, y + 55, { align: 'center' });
+    doc.setFontSize(8);
+    doc.text(`ENG: ${m.eng}`, x + 30, y + 60, { align: 'center' });
+
+    col++;
+    if(col >= 3){ col = 0; x = 10; y += 72; }
+    else { x += 65; }
+
+    if(y > 230 && index < keysToPrint.length - 1){ doc.addPage(); x = 10; y = 10; col = 0; }
+  });
+
+  doc.save(filename);
+}
+
+function downloadSelectedQRPDF(){
+  let keys = Object.keys(selectedMotorKeys).filter(k => selectedMotorKeys[k]);
+  generatePDFForKeys(keys, "Selected_QR_Codes.pdf");
+}
+
+function downloadAllQRPDF(){
+  let keys = Object.keys(DB.motors);
+  generatePDFForKeys(keys, "ALL_Motor_QR_Codes.pdf");
+}
+
+// USER MANAGEMENT & REPORTS
+function addUserFB(){
+  let u = document.getElementById("nu_user").value.trim().toLowerCase();
+  let p = document.getElementById("nu_pass").value.trim();
+  let r = document.getElementById("nu_role").value;
+
+  if(!u || !p) return alert("Please fill username and password!");
+  window.dbSet(window.dbRef(window.db, 'users/' + u), { pass: p, role: r })
+    .then(() => {
+      alert("User account created/updated!");
+      document.getElementById("nu_user").value = ""; document.getElementById("nu_pass").value = "";
+    });
+}
+
+function renderUserList(){
+  let h = `<table class="user-table"><tr><th>Username</th><th>Role</th><th>Password</th><th>Action</th></tr>`;
+  for(let u in DB.users){
+    let usr = DB.users[u];
+    h += `<tr>
+      <td><b>${u}</b></td>
+      <td>${usr.role.toUpperCase()}</td>
+      <td><code>${usr.pass}</code></td>
+      <td>
+        <button class="btn-blue" style="width:auto;padding:5px 10px;font-size:12px;margin:2px" onclick="editUserFB('${u}', '${usr.pass}', '${usr.role}')">✏️ Edit</button>
+        ${u !== 'admin' ? `<button class="btn-dark" style="width:auto;padding:5px 10px;font-size:12px;margin:2px" onclick="deleteUserFB('${u}')">🗑️ Delete</button>` : ''}
+      </td>
+    </tr>`;
+  }
+  h += `</table>`;
+  document.getElementById("userListTable").innerHTML = h;
+}
+
+function editUserFB(username, currentPass, currentRole){
+  let newPass = prompt(`Baguhin ang password para kay [${username}]:`, currentPass);
+  if(newPass === null) return; // Cancelled
+  
+  let newRole = prompt(`Baguhin ang role para kay [${username}] (admin / sales / agent):`, currentRole);
+  if(newRole === null) return; // Cancelled
+  
+  newRole = newRole.trim().toLowerCase();
+  if(!['admin', 'sales', 'agent'].includes(newRole)){
+    return alert("Maling role! Ang valid roles ay: admin, sales, agent");
+  }
+
+  window.dbSet(window.dbRef(window.db, 'users/' + username), { pass: newPass.trim(), role: newRole })
+    .then(() => {
+      alert(`✅ Na-update na ang account ni ${username}!`);
+    })
+    .catch(err => alert("Error: " + err.message));
+}
+
+function deleteUserFB(username){
+  if(username === 'admin') return alert("Hindi pwedeng burahin ang main Admin account!");
+  if(!confirm(`Sigurado ka bang gusto mong burahin ang user account na [${username}]?`)) return;
+
+  window.dbRemove(window.dbRef(window.db, 'users/' + username))
+    .then(() => {
+      alert(`🗑️ Nabura na ang account ni ${username}!`);
+    })
+    .catch(err => alert("Error: " + err.message));
+}
+
+function renderSavedReports(){
+  let h = "";
+  for(let rKey in DB.reports){
+    let rep = DB.reports[rKey];
+    h += `<div style="background:#fff;padding:10px;border-radius:5px;margin-bottom:8px;border:1px solid #ccc">
+      <b>📅 Date:</b> ${rep.date} | <b>Auditor:</b> ${rep.user}<br>
+      <small>Scanned: ${rep.scannedCount} | Missing: ${rep.missingCount}</small>
+    </div>`;
+  }
+  document.getElementById("savedReportsList").innerHTML = h || "<p style='color:#666'>No saved reports yet.</p>";
+}
+
+// SCANNER FUNCTIONS
+function start(mode){
+  MODE = mode;
+  let elementId = mode === "scan" ? "reader" : "reader2";
+  if(QR) stop();
+
+  QR = new Html5Qrcode(elementId);
+  QR.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: 250 },
+    onScanSuccess
+  ).catch(err => alert("Camera permission error: " + err));
+}
+
+function stop(){
+  if(QR){
+    QR.stop().then(() => { QR.clear(); QR = null; }).catch(()=>{ QR = null; });
+  }
+}
+
+function onScanSuccess(text){
+  try {
+    let data = JSON.parse(text);
+    if(MODE === "scan"){
+      stop();
+      calcRepo(data.id);
+    } else if(MODE === "inv"){
+      if(data.id && DB.motors[data.id]){
+        INVENTORY_SCANNED[data.id] = { time: new Date().toLocaleTimeString(), user: USER.name };
+        if(window.dbSet) {
+          window.dbSet(window.dbRef(window.db, 'current_inventory/' + data.id), INVENTORY_SCANNED[data.id]);
+        }
+        renderInventoryLists();
+      }
+    }
+  } catch(e) {
+    alert("Invalid QR Code!");
+  }
+}
+
+// FUNCTION PARA SA UPLOADED QR IMAGE FILE
+function scanUploadedQR(input) {
+  if (!input.files || input.files.length === 0) return;
+  let file = input.files[0];
+  let html5QrCode = new Html5Qrcode("reader");
+
+  html5QrCode.scanFile(file, true)
+    .then(decodedText => {
+      onScanSuccess(decodedText);
+    })
+    .catch(err => {
+      alert("Hindi mabasa ang QR Code sa larawang in-upload. Siguraduhing malinaw ang QR!");
+    });
+}
+
+// CALC REPO WITH MAXIMUM 30 MONTHS (TINANGGAL ANG 36 MONTHS)
+function calcRepo(id){
+  let m = DB.motors[id];
+  if(!m) return alert("Motorcycle not found in Database!");
+
+  let srp = m.srp || 0;
+  
+  // Hanggang 30 Months lang (12, 18, 24, 30)
+  let terms = [12, 18, 24, 30]; 
+
+  let h = `<div class="result">
+    <h3>🛵 ${m.name}</h3>
+    <p><b>SRP:</b> ₱${srp.toLocaleString()} | <b>ENG:</b> ${m.eng}</p>
+    ${m.booked ? `<h4 style="color:red">BOOKED BY: ${m.booked}</h4>` : ''}
+    <hr>
+    <h4>REPO MONTHLY COMPUTATION (Max 30 Months):</h4>
+    <div style="text-align:left;max-width:300px;margin:0 auto">`;
+
+  terms.forEach(t => {
+    // Standard Repo Calculation (1.5% - 2% monthly estimate benchmark)
+    let rate = 0.015; 
+    let monthly = Math.ceil(((srp * (1 + (rate * t))) / t) / 5) * 5;
+    h += `<p style="margin:5px 0"><b>${t} Months:</b> <span style="color:#2e7d32;font-size:16px;font-weight:bold">₱${monthly.toLocaleString()}</span> / mo</p>`;
+  });
+
+  h += `</div></div>`;
+  document.getElementById("res").innerHTML = h;
+}
+
+// INVENTORY AUDIT
+function renderInventoryLists(){
+  let totalMotors = Object.keys(DB.motors).length;
+  let scannedKeys = Object.keys(INVENTORY_SCANNED);
+  let scannedCount = scannedKeys.length;
+
+  document.getElementById("invCount").innerText = `${scannedCount} / ${totalMotors}`;
+  document.getElementById("scannedNum").innerText = scannedCount;
+  
+  let scannedHTML = "", missingHTML = "";
+  let missingCount = 0;
+
+  for(let id in DB.motors){
+    let m = DB.motors[id];
+    if(INVENTORY_SCANNED[id]){
+      scannedHTML += `<div class="item-scanned"><b>${m.name}</b><br><small>Eng: ${m.eng} | Scanned by: ${INVENTORY_SCANNED[id].user}</small></div>`;
+    } else {
+      missingCount++;
+      missingHTML += `<div class="item-missing"><b>${m.name}</b><br><small>Eng: ${m.eng} | Owner: ${m.owner || 'N/A'}</small></div>`;
+    }
+  }
+
+  document.getElementById("missingNum").innerText = missingCount;
+  document.getElementById("scannedList").innerHTML = scannedHTML || "<p>None scanned yet.</p>";
+  document.getElementById("missingList").innerHTML = missingHTML || "<p>No missing units!</p>";
+}
+
+// UPGRADED EXPORT AND FINISH INVENTORY (WITH OFFLINE CSV & LOCALSTORAGE AUTO SYNC)
+function exportAndFinishInventory(){
+  if(USER.role !== 'admin' && USER.role !== 'sales') return alert("Permission denied!");
+  
+  let totalMotors = Object.keys(DB.motors).length;
+  let scannedKeys = Object.keys(INVENTORY_SCANNED);
+  let missingCount = totalMotors - scannedKeys.length;
+
+  let reportData = {
+    id: "REP_" + Date.now(),
+    date: new Date().toLocaleString(),
+    user: USER.name,
+    scannedCount: scannedKeys.length,
+    missingCount: missingCount,
+    scanned: INVENTORY_SCANNED
+  };
+
+  // 1. GENERATE AT AUTOMATIC DOWNLOAD NG CSV EXCEL FILE (Gagagana Kahit OFFLINE)
+  let csvContent = "data:text/csv;charset=utf-8,";
+  csvContent += "Inventory Audit Report\n";
+  csvContent += `Date,${reportData.date}\n`;
+  csvContent += `Auditor,${reportData.user}\n`;
+  csvContent += `Total Scanned,${reportData.scannedCount}\n`;
+  csvContent += `Total Missing,${reportData.missingCount}\n\n`;
+  csvContent += "Status,Engine No,Model Name,Scanned By / Owner\n";
+
+  for(let id in DB.motors){
+    let m = DB.motors[id];
+    if(INVENTORY_SCANNED[id]){
+      csvContent += `SCANNED,${m.eng},"${m.name}",${INVENTORY_SCANNED[id].user}\n`;
+    } else {
+      csvContent += `MISSING,${m.eng},"${m.name}",${m.owner || 'N/A'}\n`;
+    }
+  }
+
+  let encodedUri = encodeURI(csvContent);
+  let link = document.createElement("a");
+  link.setAttribute("href", encodedUri);
+  link.setAttribute("download", `Inventory_Report_${Date.now()}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  // 2. SAVE TO FIREBASE OR LOCALSTORAGE IF OFFLINE
+  if (navigator.onLine && window.dbSet) {
+    window.dbSet(window.dbRef(window.db, 'reports/' + reportData.id), reportData)
+      .then(() => {
+        window.dbRemove(window.dbRef(window.db, 'current_inventory'));
+        alert("✅ Inventory report saved to Firebase & CSV File Downloaded!");
+      });
+  } else {
+    let offlineReports = JSON.parse(localStorage.getItem("offline_reports") || "[]");
+    offlineReports.push(reportData);
+    localStorage.setItem("offline_reports", JSON.stringify(offlineReports));
+
+    alert("📶 OFFLINE MODE: Na-download na ang CSV report sa phone mo! Kusa itong mag-se-sync sa Firebase sa oras na magkaroon ka ulit ng internet.");
+  }
+}
+
+// AUTOMATIC SYNC KAPAG RESTORED ANG INTERNET
+window.addEventListener('online', () => {
+  let offlineReports = JSON.parse(localStorage.getItem("offline_reports") || "[]");
+  if(offlineReports.length > 0 && window.dbSet) {
+    offlineReports.forEach(rep => {
+      window.dbSet(window.dbRef(window.db, 'reports/' + rep.id), rep);
+    });
+    localStorage.removeItem("offline_reports");
+    alert("🟢 Internet Restored: Ang mga offline inventory reports ay awtomatikong na-upload na sa Firebase!");
+  }
+});
+</script>
+
+<!-- SERVICE WORKER REGISTRATION FOR PWA -->
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('Service Worker successfully registered:', reg))
+      .catch(err => console.error('Service Worker registration failed:', err));
+  });
+}
+</script>
+
+</body>
+</html>
